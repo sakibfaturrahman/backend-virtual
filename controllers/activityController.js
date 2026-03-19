@@ -1,9 +1,13 @@
 const ActivityService = require("../services/activityService");
 
 class ActivityController {
+  // ==========================================
+  // 1. REGISTRASI (USER-CHALLENGES)
+  // ==========================================
+
+  // [ADMIN] Ambil semua pendaftaran
   static async getAllRegistrations(req, res) {
     try {
-      // Memanggil service untuk mengambil data dari model
       const result = await ActivityService.getAllRegistrations();
       res.json(result);
     } catch (error) {
@@ -12,21 +16,21 @@ class ActivityController {
     }
   }
 
-  static async deleteRegistration(req, res) {
+  // [USER] Ambil pendaftaran milik sendiri (FIX 503)
+  static async getMyRegistrations(req, res) {
     try {
-      const { id } = req.params;
-      const result = await ActivityService.deleteRegistration(id);
+      const userId = req.user.id; // Diambil dari JWT Token via middleware
+      const result = await ActivityService.getMyRegistrations(userId);
       res.json(result);
     } catch (error) {
-      console.error("[Controller Error] deleteRegistration:", error.message);
       res.status(500).json({ error: error.message });
     }
   }
 
+  // [USER] Daftar challenge baru
   static async joinChallenge(req, res) {
     try {
       const { challengeId, category } = req.body;
-      // Pastikan middleware auth sudah mengisi req.user
       const userId = req.user.id;
       const result = await ActivityService.joinChallenge(
         userId,
@@ -39,6 +43,7 @@ class ActivityController {
     }
   }
 
+  // [ADMIN] Verifikasi pendaftaran
   static async verifyRegistration(req, res) {
     try {
       const { id } = req.params;
@@ -49,11 +54,49 @@ class ActivityController {
     }
   }
 
+  // [ADMIN] Hapus/Tolak pendaftaran
+  static async deleteRegistration(req, res) {
+    try {
+      const { id } = req.params;
+      const result = await ActivityService.deleteRegistration(id);
+      res.json(result);
+    } catch (error) {
+      console.error("[Controller Error] deleteRegistration:", error.message);
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  // ==========================================
+  // 2. AKTIVITAS (ACTIVITIES)
+  // ==========================================
+
+  // [ADMIN] Ambil semua aktivitas (FIX 503)
+  static async getAllActivities(req, res) {
+    try {
+      const result = await ActivityService.getAllActivities();
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  // [USER] Ambil aktivitas milik sendiri (FIX 503)
+  static async getMyActivities(req, res) {
+    try {
+      const userId = req.user.id;
+      const result = await ActivityService.getMyActivities(userId);
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  // [USER] Upload bukti baru
   static async uploadActivity(req, res) {
     try {
       const data = {
         ...req.body,
-        userId: req.user.id, // Attach user id from JWT
+        userId: req.user.id,
       };
       const result = await ActivityService.uploadActivity(data, req.file);
       res.status(201).json(result);
@@ -62,6 +105,7 @@ class ActivityController {
     }
   }
 
+  // [ADMIN] Verifikasi bukti
   static async verifyActivity(req, res) {
     try {
       const { id } = req.params;
@@ -73,6 +117,7 @@ class ActivityController {
     }
   }
 
+  // [ADMIN] Tolak bukti
   static async rejectActivity(req, res) {
     try {
       const { id } = req.params;
@@ -83,6 +128,10 @@ class ActivityController {
       res.status(500).json({ error: error.message });
     }
   }
+
+  // ==========================================
+  // 3. LAINNYA
+  // ==========================================
 
   static async getLeaderboard(req, res) {
     try {

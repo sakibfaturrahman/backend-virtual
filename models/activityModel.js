@@ -1,44 +1,45 @@
 const db = require("../config/db");
 
 class ActivityModel {
-  //  ADMIN ONLY: Ambil Semua Data untuk Dashboard
+  // ---- ADMIN ONLY: Ambil Semua Data untuk Dashboard ----
 
-  // Digunakan oleh AdminDashboard & VerifyRegistrations (Fix 404)
   static async getAllRegistrations() {
     const query = `
             SELECT 
-                uc.id, uc.user_id, uc.challenge_id, uc.category, uc.status, uc.created_at,
+                uc.id, uc.user_id, uc.challenge_id, uc.category, uc.status, 
+                uc.joined_at AS created_at, -- Alias agar cocok dengan Frontend
                 u.full_name, u.email, u.phone,
                 c.name as challenge_name
             FROM user_challenges uc
             JOIN users u ON uc.user_id = u.id
             JOIN challenges c ON uc.challenge_id = c.id
-            ORDER BY uc.created_at DESC
+            ORDER BY uc.joined_at DESC
         `;
     const [rows] = await db.query(query);
     return rows;
   }
 
-  // Digunakan oleh AdminDashboard untuk statistik & list bukti (Fix 404)
   static async getAllActivities() {
     const query = `
-            SELECT a.*, u.full_name 
+            SELECT 
+                a.*, 
+                a.uploaded_at AS created_at, -- Alias agar dashboard tidak error
+                u.full_name 
             FROM activities a
             JOIN users u ON a.user_id = u.id
-            ORDER BY a.created_at DESC
+            ORDER BY a.uploaded_at DESC
         `;
     const [rows] = await db.query(query);
     return rows;
   }
 
-  // Fungsi untuk menolak/menghapus pendaftaran challenge
   static async deleteRegistration(id) {
     const query = `DELETE FROM user_challenges WHERE id = ?`;
     const [result] = await db.query(query, [id]);
     return result.affectedRows > 0;
   }
 
-  //  User Challenges (Registration to Challenge)
+  // ---- User Challenges (Registration) ----
 
   static async joinChallenge(userId, challengeId, category) {
     const query = `
@@ -55,7 +56,7 @@ class ActivityModel {
     return result;
   }
 
-  //  Activities (Upload Proof)
+  // ---- Activities (Upload Proof) ----
 
   static async createActivity(activityData) {
     const {
@@ -73,7 +74,6 @@ class ActivityModel {
             INSERT INTO activities (user_id, challenge_id, category, date, distance, location, time, ig_link, screenshot, status)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
         `;
-    // Pastikan urutan parameter sesuai dengan query di atas
     const [result] = await db.query(query, [
       userId,
       challengeId,
@@ -96,11 +96,9 @@ class ActivityModel {
     if (activityRows.length === 0) return null;
     const activity = activityRows[0];
 
-    // 1. Update status aktivitas menjadi verified
     const query = `UPDATE activities SET status = 'verified', points = ?, verified_at = NOW() WHERE id = ?`;
     await db.query(query, [points, id]);
 
-    // 2. Tambahkan poin & jarak ke akumulasi leaderboard di tabel user_challenges
     const updateUcQuery = `
             UPDATE user_challenges 
             SET total_points = total_points + ?, total_distance = total_distance + ?
@@ -123,7 +121,7 @@ class ActivityModel {
     return result;
   }
 
-  //  Leaderboard
+  // ---- Leaderboard ----
 
   static async getLeaderboard(challengeId, category) {
     const query = `
