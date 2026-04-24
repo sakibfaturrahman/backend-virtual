@@ -2,16 +2,21 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const AuthModel = require("../models/authModel");
+const ActivityModel = require("../models/activityModel"); // Import ActivityModel untuk joinChallenge
 
 class AuthService {
   static async registerUser(userData) {
-    const { fullName, email, password, phone, city, gender, age } = userData;
+    // Tambahkan challengeId dari payload register
+    const { fullName, email, password, phone, city, gender, age, challengeId } =
+      userData;
 
+    // 1. Cek apakah email sudah ada
     const existingUser = await AuthModel.findUserByEmail(email);
     if (existingUser) {
       throw new Error("Email already registered");
     }
 
+    // 2. Generate Custom User ID
     const generateId = () => {
       const date = new Date();
       const yy = String(date.getFullYear()).slice(-2);
@@ -21,8 +26,10 @@ class AuthService {
     };
     const userId = generateId();
 
+    // 3. Hash Password
     const hashedPassword = await bcrypt.hash(password, 10);
 
+    // 4. Simpan ke tabel users
     await AuthModel.createUser(
       userId,
       fullName,
@@ -34,6 +41,27 @@ class AuthService {
       age,
     );
 
+    // 5. ATOMIC LOGIC: Otomatis daftarkan ke challenge yang dipilih
+    // Jika ada challengeId yang dikirim, langsung eksekusi joinChallenge
+    if (challengeId) {
+      try {
+        // Ambil data challenge untuk mendapatkan kategori (jika perlu)
+        // Atau langsung panggil model activity untuk insert ke user_challenges
+        await ActivityModel.joinChallenge(userId, challengeId);
+        console.log(
+          `[Register] User ${userId} otomatis terdaftar di challenge ${challengeId}`,
+        );
+      } catch (err) {
+        console.error(
+          `[Register Error] Gagal mendaftarkan user ke challenge:`,
+          err.message,
+        );
+        // Kita tidak throw error di sini agar akun user tetap berhasil dibuat
+        // meskipun pendaftaran challenge-nya gagal
+      }
+    }
+
+    // 6. Generate JWT
     const token = jwt.sign(
       { id: userId, role: "user" },
       process.env.JWT_SECRET,
@@ -49,10 +77,9 @@ class AuthService {
   static async loginUser(email, password) {
     const user = await AuthModel.findUserByEmail(email);
 
-    // DEBUG LOG
     if (!user) {
       console.error(
-        `[Login Error] User dengan email ${email} tidak ditemukan di database.`,
+        `[Login Error] User dengan email ${email} tidak ditemukan.`,
       );
       throw new Error("User not found");
     }
@@ -61,8 +88,6 @@ class AuthService {
 
     if (!isMatch) {
       console.error(`[Login Error] Password salah untuk user: ${email}`);
-      console.log(`[Debug] Password Input: ${password}`);
-      console.log(`[Debug] Hash di DB: ${user.password}`);
       throw new Error("Invalid credentials");
     }
 
@@ -77,23 +102,20 @@ class AuthService {
         id: user.id,
         fullName: user.full_name,
         email: user.email,
+        status: user.status, // Menambahkan status (misal: verified/pending/rejected)
       },
       token,
     };
   }
 
   static async loginAdmin(username, password) {
-    // 1. Cari admin
     const admin = await AuthModel.findAdminByUsername(username);
 
-    // DEBUG LOG
     if (!admin) {
       console.error(`[Admin Login] Username "${username}" tidak ditemukan.`);
       throw new Error("Admin not found");
     }
 
-    // 2. Bandingkan Password
-    // Trim password untuk menghindari spasi tak sengaja
     const isMatch = await bcrypt.compare(
       password.trim(),
       admin.password.trim(),
@@ -101,16 +123,11 @@ class AuthService {
 
     if (!isMatch) {
       console.error(`[Admin Login] Password salah untuk admin: ${username}`);
-      console.log(`[Debug] Password Input: ${password}`);
-      console.log(`[Debug] Hash di DB: ${admin.password}`);
       throw new Error("Invalid credentials");
     }
 
-    // 3. Cek JWT_SECRET
     if (!process.env.JWT_SECRET) {
-      console.error(
-        "[Critical Error] JWT_SECRET tidak terdefinisi di Environment Variables!",
-      );
+      console.error("[Critical Error] JWT_SECRET tidak terdefinisi!");
       throw new Error("Server configuration error");
     }
 

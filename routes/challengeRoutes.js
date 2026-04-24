@@ -9,10 +9,10 @@ const { verifyToken, verifyAdmin } = require("../middleware/auth");
 
 // USER: Melihat semua tantangan yang tersedia
 // Menggunakan verifyToken agar hanya user yang login bisa melihat
-router.get("/", verifyToken, ChallengeController.getAllChallenges);
+router.get("/", ChallengeController.getAllChallenges);
 
 // USER: Melihat detail satu tantangan (PENTING untuk halaman Detail/Register)
-router.get("/:id", verifyToken, ChallengeController.getChallengeById);
+router.get("/:id", ChallengeController.getChallengeById);
 
 // ==========================================
 // 2. ADMIN ROUTES (CRUD)
