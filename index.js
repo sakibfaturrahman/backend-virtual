@@ -7,7 +7,9 @@ const mysql = require("mysql2");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Konfigurasi Koneksi Database
+// ==========================================
+// 1. DATABASE CONFIGURATION
+// ==========================================
 const db = mysql.createPool({
   host: process.env.DB_HOST || "localhost",
   user: process.env.DB_USER,
@@ -18,7 +20,6 @@ const db = mysql.createPool({
   queueLimit: 0,
 });
 
-// Cek Koneksi Database saat aplikasi jalan
 db.getConnection((err, connection) => {
   if (err) {
     console.error("Database connection failed:", err.message);
@@ -28,28 +29,51 @@ db.getConnection((err, connection) => {
   }
 });
 
-// Export db agar bisa dipakai di routes/controller
 app.set("db", db);
 
-// CORS setup mapping ke domain Virtual Challenge
+// ==========================================
+// 2. CORS SETUP (FIXED FOR NEW DOMAIN)
+// ==========================================
+const allowedOrigins = [
+  "http://localhost:8080",
+  "https://virtualchallenge.eventimeofficial.com",
+  "https://virtualchallange.eventimeofficial.com", // Tambahkan versi typo sesuai folder File Manager
+];
+
 app.use(
   cors({
-    origin: [
-      "http://localhost:5173",
-      "https://virtualchallenge.eventimeofficial.com",
-    ],
+    origin: function (origin, callback) {
+      // Izinkan jika origin ada di daftar atau request non-browser (!origin)
+      if (!origin || allowedOrigins.indexOf(origin) !== -1) {
+        callback(null, true);
+      } else {
+        callback(new Error("Not allowed by CORS"));
+      }
+    },
     credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
   }),
 );
 
-// Basic Middleware
+// PENTING: Menangani preflight request untuk semua route
+app.options("*", cors());
+
+// ==========================================
+// 3. MIDDLEWARE
+// ==========================================
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Serve Static Files (upload folder)
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+
+// ==========================================
+// 4. ROUTES INTEGRATION
+// ==========================================
+const authRoutes = require("./routes/authRoutes");
+const challengeRoutes = require("./routes/challengeRoutes");
+const activityRoutes = require("./routes/activityRoutes");
 
 // Root Route check
 app.get("/", (req, res) => {
@@ -59,27 +83,26 @@ app.get("/", (req, res) => {
   });
 });
 
-// Routes Integration
-const authRoutes = require("./routes/authRoutes");
-const challengeRoutes = require("./routes/challengeRoutes");
-const activityRoutes = require("./routes/activityRoutes");
-
 app.use("/api/auth", authRoutes);
 app.use("/api/challenges", challengeRoutes);
 app.use("/api", activityRoutes);
 
-// Global Error Handler
+// ==========================================
+// 5. ERROR HANDLING
+// ==========================================
 app.use((err, req, res, next) => {
   if (err.name === "MulterError") {
     return res.status(400).json({ error: err.message });
   }
   console.error(err.stack);
-  res
-    .status(500)
-    .json({ error: err.message || "There was an internal server error!" });
+  res.status(500).json({
+    error: err.message || "There was an internal server error!",
+  });
 });
 
-// Start Server
+// ==========================================
+// 6. START SERVER
+// ==========================================
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
 });
