@@ -9,7 +9,7 @@ class ActivityModel {
     const query = `
             SELECT 
                 uc.id, uc.user_id, uc.challenge_id, uc.category, uc.status, 
-                uc.joined_at AS created_at,
+                uc.joined_at, -- Sesuai nama kolom di DB
                 u.full_name, u.email, u.phone, u.gender, u.age, u.city,
                 c.name as challenge_name
             FROM user_challenges uc
@@ -25,7 +25,7 @@ class ActivityModel {
     const query = `
             SELECT 
                 a.*, 
-                a.uploaded_at AS created_at,
+                a.uploaded_at, -- Sesuai nama kolom di DB
                 u.full_name, u.email
             FROM activities a
             JOIN users u ON a.user_id = u.id
@@ -57,7 +57,7 @@ class ActivityModel {
     const query = `
             SELECT 
                 a.*, 
-                a.uploaded_at AS created_at 
+                a.uploaded_at -- Sesuai nama kolom di DB
             FROM activities a
             WHERE a.user_id = ? 
             ORDER BY a.uploaded_at DESC
@@ -102,14 +102,14 @@ class ActivityModel {
       category,
       date,
       distance,
-      checkpoint_number,
-      igLink,
+      checkpoint_number, // Menyesuaikan kolom di screenshot
+      ig_link, // Menyesuaikan snake_case di DB
       screenshot,
     } = activityData;
 
     const query = `
             INSERT INTO activities (user_id, challenge_id, category, date, distance, checkpoint_number, ig_link, screenshot, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')
         `;
     const [result] = await db.query(query, [
       userId,
@@ -118,7 +118,7 @@ class ActivityModel {
       date,
       distance,
       checkpoint_number,
-      igLink,
+      ig_link,
       screenshot,
     ]);
     return result;
@@ -135,6 +135,7 @@ class ActivityModel {
     const query = `UPDATE activities SET status = 'verified', points = ?, verified_at = NOW() WHERE id = ?`;
     await db.query(query, [points, id]);
 
+    // Update akumulasi jarak dan poin di user_challenges
     const updateUcQuery = `
             UPDATE user_challenges 
             SET total_points = total_points + ?, total_distance = total_distance + ?
@@ -160,7 +161,6 @@ class ActivityModel {
   // 5. LEADERBOARD & WINNERS
   // ==========================================
 
-  // Fungsi Leaderboard Umum (Bisa dibatasi limitnya)
   static async getLeaderboard(challengeId, category) {
     const query = `
             SELECT uc.user_id, u.full_name, u.city, uc.total_points, uc.total_distance 
@@ -173,7 +173,6 @@ class ActivityModel {
     return rows;
   }
 
-  // Fungsi Khusus Pemenang (Hall of Finishers) - Mengambil Top 3
   static async getWinnersByCategory(category) {
     const query = `
             SELECT 
