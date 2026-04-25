@@ -102,14 +102,14 @@ class ActivityModel {
       category,
       date,
       distance,
-      checkpoint_number, // Pastikan nama kolom sesuai di database
+      checkpoint_number,
       igLink,
       screenshot,
     } = activityData;
 
     const query = `
             INSERT INTO activities (user_id, challenge_id, category, date, distance, checkpoint_number, ig_link, screenshot, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
         `;
     const [result] = await db.query(query, [
       userId,
@@ -125,7 +125,6 @@ class ActivityModel {
   }
 
   static async verifyActivity(id, points) {
-    // 1. Ambil data aktivitas
     const [activityRows] = await db.query(
       `SELECT * FROM activities WHERE id = ?`,
       [id],
@@ -133,12 +132,9 @@ class ActivityModel {
     if (activityRows.length === 0) return null;
     const activity = activityRows[0];
 
-    // 2. Update status aktivitas menjadi verified
     const query = `UPDATE activities SET status = 'verified', points = ?, verified_at = NOW() WHERE id = ?`;
     await db.query(query, [points, id]);
 
-    // 3. Update akumulasi poin dan jarak di tabel user_challenges
-    // Gunakan JOIN atau pastikan challenge_id & category match
     const updateUcQuery = `
             UPDATE user_challenges 
             SET total_points = total_points + ?, total_distance = total_distance + ?
@@ -161,18 +157,37 @@ class ActivityModel {
   }
 
   // ==========================================
-  // 5. LEADERBOARD
+  // 5. LEADERBOARD & WINNERS
   // ==========================================
 
+  // Fungsi Leaderboard Umum (Bisa dibatasi limitnya)
   static async getLeaderboard(challengeId, category) {
     const query = `
-            SELECT uc.user_id, u.full_name, uc.total_points, uc.total_distance 
+            SELECT uc.user_id, u.full_name, u.city, uc.total_points, uc.total_distance 
             FROM user_challenges uc
             JOIN users u ON uc.user_id = u.id
-            WHERE uc.challenge_id = ? AND uc.category = ?
+            WHERE uc.category = ?
             ORDER BY uc.total_distance DESC, uc.total_points DESC
         `;
-    const [rows] = await db.query(query, [challengeId, category]);
+    const [rows] = await db.query(query, [category]);
+    return rows;
+  }
+
+  // Fungsi Khusus Pemenang (Hall of Finishers) - Mengambil Top 3
+  static async getWinnersByCategory(category) {
+    const query = `
+            SELECT 
+                u.id as participant_id, 
+                u.full_name, 
+                u.city, 
+                uc.total_distance as total_km
+            FROM user_challenges uc
+            JOIN users u ON uc.user_id = u.id
+            WHERE uc.category = ? AND uc.status = 'verified'
+            ORDER BY uc.total_distance DESC
+            LIMIT 3
+        `;
+    const [rows] = await db.query(query, [category]);
     return rows;
   }
 }

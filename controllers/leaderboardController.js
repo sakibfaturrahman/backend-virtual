@@ -1,20 +1,33 @@
-const db = require('../config/db');
+const ActivityModel = require("../models/activityModel");
 
-exports.getLeaderboard = async (req, res) => {
-    const { challengeId } = req.params;
+class LeaderboardController {
+  // Digunakan untuk halaman Leaderboard Umum
+  static async getLeaderboard(req, res) {
+    const { category } = req.query;
     try {
-        // Asumsi leaderboard dihitung dari total distance per user untuk sebuah challenge
-        const query = `
-            SELECT u.id, u.name, SUM(a.distance) as total_distance
-            FROM activities a
-            JOIN users u ON a.user_id = u.id
-            WHERE a.challenge_id = ? AND a.status = 'verified'
-            GROUP BY u.id, u.name
-            ORDER BY total_distance DESC
-        `;
-        const [leaderboard] = await db.query(query, [challengeId]);
-        res.json(leaderboard);
+      if (!category) {
+        return res.status(400).json({ error: "Category is required" });
+      }
+      const data = await ActivityModel.getLeaderboard(null, category);
+      res.json(data);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+      res.status(500).json({ error: error.message });
     }
-};
+  }
+
+  // Digunakan khusus untuk halaman Hall of Finishers (Podium)
+  static async getWinners(req, res) {
+    const { category } = req.query;
+    try {
+      if (!category) {
+        return res.status(400).json({ error: "Category is required" });
+      }
+      const winners = await ActivityModel.getWinnersByCategory(category);
+      res.json(winners);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+}
+
+module.exports = LeaderboardController;

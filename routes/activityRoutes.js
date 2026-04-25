@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const ActivityController = require("../controllers/activityController");
+const LeaderboardController = require("../controllers/leaderboardController");
 const { verifyToken, verifyAdmin } = require("../middleware/auth");
 const upload = require("../middleware/upload");
 
@@ -71,14 +72,10 @@ router.patch(
   ActivityController.rejectActivity,
 );
 
-// ==========================================
-// 3. LEADERBOARD & LAINNYA
-// ==========================================
+// Endpoint untuk Hall of Finishers (Winners)
+router.get("/leaderboard/winners", LeaderboardController.getWinners);
 
-// [PUBLIC/USER] Lihat Leaderboard
-router.get(
-  "/leaderboard/:challengeId/:category",
-  ActivityController.getLeaderboard,
-);
+// Endpoint untuk Leaderboard Umum
+router.get("/leaderboard", LeaderboardController.getLeaderboard);
 
 module.exports = router;
