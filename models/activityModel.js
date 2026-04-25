@@ -10,7 +10,7 @@ class ActivityModel {
             SELECT 
                 uc.id, uc.user_id, uc.challenge_id, uc.category, uc.status, 
                 uc.joined_at AS created_at,
-                u.full_name, u.email, u.phone,
+                u.full_name, u.email, u.phone, u.gender, u.age, u.city,
                 c.name as challenge_name
             FROM user_challenges uc
             JOIN users u ON uc.user_id = u.id
@@ -26,7 +26,7 @@ class ActivityModel {
             SELECT 
                 a.*, 
                 a.uploaded_at AS created_at,
-                u.full_name 
+                u.full_name, u.email
             FROM activities a
             JOIN users u ON a.user_id = u.id
             ORDER BY a.uploaded_at DESC
@@ -36,7 +36,7 @@ class ActivityModel {
   }
 
   // ==========================================
-  // 2. USER ONLY: Dashboard Peserta (FIX 500 ERROR)
+  // 2. USER ONLY: Dashboard Peserta
   // ==========================================
 
   static async getMyRegistrations(userId) {
@@ -102,14 +102,14 @@ class ActivityModel {
       category,
       date,
       distance,
-      location,
-      time,
+      checkpoint_number, // Pastikan nama kolom sesuai di database
       igLink,
       screenshot,
     } = activityData;
+
     const query = `
-            INSERT INTO activities (user_id, challenge_id, category, date, distance, location, time, ig_link, screenshot, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+            INSERT INTO activities (user_id, challenge_id, category, date, distance, checkpoint_number, ig_link, screenshot, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')
         `;
     const [result] = await db.query(query, [
       userId,
@@ -117,8 +117,7 @@ class ActivityModel {
       category,
       date,
       distance,
-      location,
-      time,
+      checkpoint_number,
       igLink,
       screenshot,
     ]);
@@ -126,6 +125,7 @@ class ActivityModel {
   }
 
   static async verifyActivity(id, points) {
+    // 1. Ambil data aktivitas
     const [activityRows] = await db.query(
       `SELECT * FROM activities WHERE id = ?`,
       [id],
@@ -133,21 +133,22 @@ class ActivityModel {
     if (activityRows.length === 0) return null;
     const activity = activityRows[0];
 
+    // 2. Update status aktivitas menjadi verified
     const query = `UPDATE activities SET status = 'verified', points = ?, verified_at = NOW() WHERE id = ?`;
     await db.query(query, [points, id]);
 
-    // Update akumulasi poin dan jarak di tabel user_challenges
+    // 3. Update akumulasi poin dan jarak di tabel user_challenges
+    // Gunakan JOIN atau pastikan challenge_id & category match
     const updateUcQuery = `
             UPDATE user_challenges 
             SET total_points = total_points + ?, total_distance = total_distance + ?
-            WHERE user_id = ? AND challenge_id = ? AND category = ?
+            WHERE user_id = ? AND challenge_id = ?
         `;
     await db.query(updateUcQuery, [
       points,
       activity.distance,
       activity.user_id,
       activity.challenge_id,
-      activity.category,
     ]);
 
     return activity;
@@ -169,7 +170,7 @@ class ActivityModel {
             FROM user_challenges uc
             JOIN users u ON uc.user_id = u.id
             WHERE uc.challenge_id = ? AND uc.category = ?
-            ORDER BY uc.total_points DESC, uc.total_distance DESC
+            ORDER BY uc.total_distance DESC, uc.total_points DESC
         `;
     const [rows] = await db.query(query, [challengeId, category]);
     return rows;

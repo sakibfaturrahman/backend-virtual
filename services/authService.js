@@ -2,21 +2,30 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const AuthModel = require("../models/authModel");
-const ActivityModel = require("../models/activityModel"); // Import ActivityModel untuk joinChallenge
+const ActivityModel = require("../models/activityModel");
 
 class AuthService {
   static async registerUser(userData) {
-    // Tambahkan challengeId dari payload register
-    const { fullName, email, password, phone, city, gender, age, challengeId } =
-      userData;
+    // 1. Ambil category dari userData (dikirim oleh Frontend)
+    const {
+      fullName,
+      email,
+      password,
+      phone,
+      city,
+      gender,
+      age,
+      challengeId,
+      category, // <-- Pastikan ini ditangkap
+    } = userData;
 
-    // 1. Cek apakah email sudah ada
+    // 2. Cek apakah email sudah ada
     const existingUser = await AuthModel.findUserByEmail(email);
     if (existingUser) {
       throw new Error("Email already registered");
     }
 
-    // 2. Generate Custom User ID
+    // 3. Generate Custom User ID
     const generateId = () => {
       const date = new Date();
       const yy = String(date.getFullYear()).slice(-2);
@@ -26,10 +35,10 @@ class AuthService {
     };
     const userId = generateId();
 
-    // 3. Hash Password
+    // 4. Hash Password
     const hashedPassword = await bcrypt.hash(password, 10);
 
-    // 4. Simpan ke tabel users
+    // 5. Simpan ke tabel users
     await AuthModel.createUser(
       userId,
       fullName,
@@ -41,27 +50,24 @@ class AuthService {
       age,
     );
 
-    // 5. ATOMIC LOGIC: Otomatis daftarkan ke challenge yang dipilih
-    // Jika ada challengeId yang dikirim, langsung eksekusi joinChallenge
+    // 6. ATOMIC LOGIC: Otomatis daftarkan ke challenge yang dipilih
     if (challengeId) {
       try {
-        // Ambil data challenge untuk mendapatkan kategori (jika perlu)
-        // Atau langsung panggil model activity untuk insert ke user_challenges
-        await ActivityModel.joinChallenge(userId, challengeId);
+        // PERBAIKAN: Kirim 3 argumen (userId, challengeId, category)
+        await ActivityModel.joinChallenge(userId, challengeId, category);
+
         console.log(
-          `[Register] User ${userId} otomatis terdaftar di challenge ${challengeId}`,
+          `[Register] User ${userId} otomatis terdaftar di challenge ${challengeId} dengan kategori ${category}`,
         );
       } catch (err) {
         console.error(
           `[Register Error] Gagal mendaftarkan user ke challenge:`,
           err.message,
         );
-        // Kita tidak throw error di sini agar akun user tetap berhasil dibuat
-        // meskipun pendaftaran challenge-nya gagal
       }
     }
 
-    // 6. Generate JWT
+    // 7. Generate JWT
     const token = jwt.sign(
       { id: userId, role: "user" },
       process.env.JWT_SECRET,
@@ -102,7 +108,7 @@ class AuthService {
         id: user.id,
         fullName: user.full_name,
         email: user.email,
-        status: user.status, // Menambahkan status (misal: verified/pending/rejected)
+        status: user.status,
       },
       token,
     };
