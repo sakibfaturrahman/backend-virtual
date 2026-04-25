@@ -1,6 +1,10 @@
 const ActivityModel = require("../models/activityModel");
 
 class ActivityService {
+  // ==========================================
+  // 1. REGISTRASI (USER-CHALLENGES)
+  // ==========================================
+
   static async getAllRegistrations() {
     return await ActivityModel.getAllRegistrations();
   }
@@ -27,6 +31,10 @@ class ActivityService {
     return { message: "Registration deleted/rejected successfully" };
   }
 
+  // ==========================================
+  // 2. AKTIVITAS (ACTIVITIES)
+  // ==========================================
+
   static async getAllActivities() {
     return await ActivityModel.getAllActivities();
   }
@@ -37,6 +45,17 @@ class ActivityService {
 
   static async uploadActivity(data, file) {
     if (!file) throw new Error("Screenshot is required");
+
+    // LOGIC BARU: Cek batas maksimal upload (21x)
+    const currentUploadCount = await ActivityModel.countUserActivities(
+      data.userId,
+    );
+    if (currentUploadCount >= 21) {
+      throw new Error(
+        "Batas maksimal upload laporan (21 kali) telah tercapai.",
+      );
+    }
+
     const screenshotUrl = file.filename;
 
     const activityData = {
@@ -45,8 +64,8 @@ class ActivityService {
       category: data.category,
       date: data.date,
       distance: data.distance,
-      checkpoint_number: data.checkpoint_number, // Menyesuaikan field di screenshot DB
-      ig_link: data.igLink, // Map dari untaian igLink (camelCase) ke ig_link (snake_case DB)
+      point: data.point, // Map dari frontend (awalnya checkpoint_number)
+      ig_link: data.igLink,
       screenshot: screenshotUrl,
     };
 
@@ -54,6 +73,7 @@ class ActivityService {
     return {
       message: "Activity uploaded, waiting for verification",
       screenshot: screenshotUrl,
+      remainingUploads: 21 - (currentUploadCount + 1),
     };
   }
 
@@ -67,6 +87,10 @@ class ActivityService {
     await ActivityModel.rejectActivity(id, reason);
     return { message: "Activity rejected successfully" };
   }
+
+  // ==========================================
+  // 3. LAINNYA
+  // ==========================================
 
   static async getLeaderboard(challengeId, category) {
     const leaderboard = await ActivityModel.getLeaderboard(

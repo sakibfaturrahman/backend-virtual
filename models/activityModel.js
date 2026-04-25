@@ -9,7 +9,7 @@ class ActivityModel {
     const query = `
             SELECT 
                 uc.id, uc.user_id, uc.challenge_id, uc.category, uc.status, 
-                uc.joined_at, -- Sesuai nama kolom di DB
+                uc.joined_at, 
                 u.full_name, u.email, u.phone, u.gender, u.age, u.city,
                 c.name as challenge_name
             FROM user_challenges uc
@@ -25,7 +25,7 @@ class ActivityModel {
     const query = `
             SELECT 
                 a.*, 
-                a.uploaded_at, -- Sesuai nama kolom di DB
+                a.uploaded_at, 
                 u.full_name, u.email
             FROM activities a
             JOIN users u ON a.user_id = u.id
@@ -57,13 +57,20 @@ class ActivityModel {
     const query = `
             SELECT 
                 a.*, 
-                a.uploaded_at -- Sesuai nama kolom di DB
+                a.uploaded_at
             FROM activities a
             WHERE a.user_id = ? 
             ORDER BY a.uploaded_at DESC
         `;
     const [rows] = await db.query(query, [userId]);
     return rows;
+  }
+
+  // Menambahkan fungsi helper untuk Service mengecek limit upload
+  static async countUserActivities(userId) {
+    const query = `SELECT COUNT(*) as total FROM activities WHERE user_id = ?`;
+    const [rows] = await db.query(query, [userId]);
+    return rows[0].total;
   }
 
   // ==========================================
@@ -92,7 +99,7 @@ class ActivityModel {
   }
 
   // ==========================================
-  // 4. ACTIVITY LOGIC (PROOF UPLOAD)
+  // 4. ACTIVITY LOGIC (Ganti Checkpoint ke Point)
   // ==========================================
 
   static async createActivity(activityData) {
@@ -102,13 +109,13 @@ class ActivityModel {
       category,
       date,
       distance,
-      checkpoint_number, // Menyesuaikan kolom di screenshot
-      ig_link, // Menyesuaikan snake_case di DB
+      point, // Menggantikan checkpoint_number
+      ig_link,
       screenshot,
     } = activityData;
 
     const query = `
-            INSERT INTO activities (user_id, challenge_id, category, date, distance, checkpoint_number, ig_link, screenshot, status)
+            INSERT INTO activities (user_id, challenge_id, category, date, distance, point, ig_link, screenshot, status)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')
         `;
     const [result] = await db.query(query, [
@@ -117,7 +124,7 @@ class ActivityModel {
       category,
       date,
       distance,
-      checkpoint_number,
+      point,
       ig_link,
       screenshot,
     ]);
@@ -135,7 +142,6 @@ class ActivityModel {
     const query = `UPDATE activities SET status = 'verified', points = ?, verified_at = NOW() WHERE id = ?`;
     await db.query(query, [points, id]);
 
-    // Update akumulasi jarak dan poin di user_challenges
     const updateUcQuery = `
             UPDATE user_challenges 
             SET total_points = total_points + ?, total_distance = total_distance + ?
