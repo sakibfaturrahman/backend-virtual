@@ -32,7 +32,7 @@ class ActivityService {
   }
 
   // ==========================================
-  // 2. AKTIVITAS (ACTIVITIES)
+  // 2. AKTIVITAS (ACTIVITIES) - WITH LOCK LOGIC
   // ==========================================
 
   static async getAllActivities() {
@@ -46,15 +46,14 @@ class ActivityService {
   static async uploadActivity(data, file) {
     if (!file) throw new Error("Screenshot is required");
 
-    // LOGIC BARU: Cek batas maksimal upload (21x)
-    const currentUploadCount = await ActivityModel.countUserActivities(
-      data.userId,
-    );
-    if (currentUploadCount >= 21) {
+    // --- LOGIC LOCK 21X UPLOAD ---
+    const currentCount = await ActivityModel.countUserActivities(data.userId);
+    if (currentCount >= 21) {
       throw new Error(
         "Batas maksimal upload laporan (21 kali) telah tercapai.",
       );
     }
+    // -----------------------------
 
     const screenshotUrl = file.filename;
 
@@ -64,7 +63,8 @@ class ActivityService {
       category: data.category,
       date: data.date,
       distance: data.distance,
-      point: data.point, // Map dari frontend (awalnya checkpoint_number)
+      location: data.location,
+      time: data.time,
       ig_link: data.igLink,
       screenshot: screenshotUrl,
     };
@@ -73,14 +73,13 @@ class ActivityService {
     return {
       message: "Activity uploaded, waiting for verification",
       screenshot: screenshotUrl,
-      remainingUploads: 21 - (currentUploadCount + 1),
     };
   }
 
-  static async verifyActivity(id, points = 0) {
-    const activity = await ActivityModel.verifyActivity(id, points);
+  static async verifyActivity(id) {
+    const activity = await ActivityModel.verifyActivity(id);
     if (!activity) throw new Error("Activity not found");
-    return { message: "Activity verified successfully", pointsAdded: points };
+    return { message: "Activity verified successfully" };
   }
 
   static async rejectActivity(id, reason) {
@@ -88,16 +87,48 @@ class ActivityService {
     return { message: "Activity rejected successfully" };
   }
 
+  /**
+   * SERVICE BARU: deleteActivity
+   * Menghapus aktivitas dan menyesuaikan total_distance jika sudah verified
+   */
+  static async deleteActivity(id) {
+    // 1. Cari data aktivitas untuk cek status & jarak
+    const activities = await ActivityModel.getAllActivities(); // Atau buat method findById di model
+    const activity = activities.find((a) => a.id == id);
+
+    if (!activity) throw new Error("Activity not found");
+
+    // 2. Jika status sudah 'verified', kita harus kurangi total_distance di user_challenges
+    if (activity.status === "verified") {
+      // Kita panggil query update kebalikan (mengurangi distance)
+      const updateUcQuery = `
+          UPDATE user_challenges 
+          SET total_distance = total_distance - ?
+          WHERE user_id = ? AND challenge_id = ?
+      `;
+      const db = require("../config/db"); // Import db jika perlu eksekusi langsung di sini
+      await db.query(updateUcQuery, [
+        activity.distance,
+        activity.user_id,
+        activity.challenge_id,
+      ]);
+    }
+
+    // 3. Hapus data dari tabel activities
+    const result = await ActivityModel.deleteActivity(id);
+    if (!result) throw new Error("Failed to delete activity");
+
+    return {
+      message: "Activity deleted successfully and leaderboard updated.",
+    };
+  }
+
   // ==========================================
   // 3. LAINNYA
   // ==========================================
 
-  static async getLeaderboard(challengeId, category) {
-    const leaderboard = await ActivityModel.getLeaderboard(
-      challengeId,
-      category,
-    );
-    return leaderboard;
+  static async getLeaderboard(category) {
+    return await ActivityModel.getLeaderboard(category);
   }
 }
 

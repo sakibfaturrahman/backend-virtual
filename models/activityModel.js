@@ -57,7 +57,7 @@ class ActivityModel {
     const query = `
             SELECT 
                 a.*, 
-                a.uploaded_at
+                a.uploaded_at 
             FROM activities a
             WHERE a.user_id = ? 
             ORDER BY a.uploaded_at DESC
@@ -66,7 +66,6 @@ class ActivityModel {
     return rows;
   }
 
-  // Menambahkan fungsi helper untuk Service mengecek limit upload
   static async countUserActivities(userId) {
     const query = `SELECT COUNT(*) as total FROM activities WHERE user_id = ?`;
     const [rows] = await db.query(query, [userId]);
@@ -99,7 +98,7 @@ class ActivityModel {
   }
 
   // ==========================================
-  // 4. ACTIVITY LOGIC (Ganti Checkpoint ke Point)
+  // 4. ACTIVITY LOGIC (LOCATION & TIME)
   // ==========================================
 
   static async createActivity(activityData) {
@@ -109,14 +108,15 @@ class ActivityModel {
       category,
       date,
       distance,
-      point, // Menggantikan checkpoint_number
+      location,
+      time,
       ig_link,
       screenshot,
     } = activityData;
 
     const query = `
-            INSERT INTO activities (user_id, challenge_id, category, date, distance, point, ig_link, screenshot, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+            INSERT INTO activities (user_id, challenge_id, category, date, distance, location, time, ig_link, screenshot, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
         `;
     const [result] = await db.query(query, [
       userId,
@@ -124,14 +124,15 @@ class ActivityModel {
       category,
       date,
       distance,
-      point,
+      location,
+      time,
       ig_link,
       screenshot,
     ]);
     return result;
   }
 
-  static async verifyActivity(id, points) {
+  static async verifyActivity(id) {
     const [activityRows] = await db.query(
       `SELECT * FROM activities WHERE id = ?`,
       [id],
@@ -139,16 +140,17 @@ class ActivityModel {
     if (activityRows.length === 0) return null;
     const activity = activityRows[0];
 
-    const query = `UPDATE activities SET status = 'verified', points = ?, verified_at = NOW() WHERE id = ?`;
-    await db.query(query, [points, id]);
+    // Status 'verified', tanpa poin
+    const query = `UPDATE activities SET status = 'verified', verified_at = NOW() WHERE id = ?`;
+    await db.query(query, [id]);
 
+    // Update akumulasi jarak saja di user_challenges
     const updateUcQuery = `
             UPDATE user_challenges 
-            SET total_points = total_points + ?, total_distance = total_distance + ?
+            SET total_distance = total_distance + ?
             WHERE user_id = ? AND challenge_id = ?
         `;
     await db.query(updateUcQuery, [
-      points,
       activity.distance,
       activity.user_id,
       activity.challenge_id,
@@ -163,17 +165,23 @@ class ActivityModel {
     return result;
   }
 
+  static async deleteActivity(id) {
+    const query = `DELETE FROM activities WHERE id = ?`;
+    const [result] = await db.query(query, [id]);
+    return result.affectedRows > 0;
+  }
+
   // ==========================================
   // 5. LEADERBOARD & WINNERS
   // ==========================================
 
-  static async getLeaderboard(challengeId, category) {
+  static async getLeaderboard(category) {
     const query = `
-            SELECT uc.user_id, u.full_name, u.city, uc.total_points, uc.total_distance 
+            SELECT uc.user_id, u.full_name, u.city, uc.total_distance 
             FROM user_challenges uc
             JOIN users u ON uc.user_id = u.id
             WHERE uc.category = ?
-            ORDER BY uc.total_distance DESC, uc.total_points DESC
+            ORDER BY uc.total_distance DESC
         `;
     const [rows] = await db.query(query, [category]);
     return rows;

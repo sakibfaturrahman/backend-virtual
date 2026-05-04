@@ -16,7 +16,7 @@ class ActivityController {
     }
   }
 
-  // [USER] Ambil pendaftaran milik sendiri (FIX 503)
+  // [USER] Ambil pendaftaran milik sendiri
   static async getMyRegistrations(req, res) {
     try {
       const userId = req.user.id; // Diambil dari JWT Token via middleware
@@ -70,7 +70,7 @@ class ActivityController {
   // 2. AKTIVITAS (ACTIVITIES)
   // ==========================================
 
-  // [ADMIN] Ambil semua aktivitas (FIX 503)
+  // [ADMIN] Ambil semua aktivitas
   static async getAllActivities(req, res) {
     try {
       const result = await ActivityService.getAllActivities();
@@ -80,7 +80,7 @@ class ActivityController {
     }
   }
 
-  // [USER] Ambil aktivitas milik sendiri (FIX 503)
+  // [USER] Ambil aktivitas milik sendiri
   static async getMyActivities(req, res) {
     try {
       const userId = req.user.id;
@@ -91,7 +91,7 @@ class ActivityController {
     }
   }
 
-  // [USER] Upload bukti baru
+  // [USER] Upload bukti baru (Logic Lock 21x ada di Service)
   static async uploadActivity(req, res) {
     try {
       const data = {
@@ -101,16 +101,16 @@ class ActivityController {
       const result = await ActivityService.uploadActivity(data, req.file);
       res.status(201).json(result);
     } catch (error) {
-      res.status(500).json({ error: error.message });
+      // Error batas 21x akan ditangkap di sini
+      res.status(400).json({ error: error.message });
     }
   }
 
-  // [ADMIN] Verifikasi bukti
+  // [ADMIN] Verifikasi bukti (Tanpa Points)
   static async verifyActivity(req, res) {
     try {
       const { id } = req.params;
-      const { points } = req.body;
-      const result = await ActivityService.verifyActivity(id, points);
+      const result = await ActivityService.verifyActivity(id);
       res.json(result);
     } catch (error) {
       res.status(500).json({ error: error.message });
@@ -129,17 +129,26 @@ class ActivityController {
     }
   }
 
+  // [ADMIN/USER] Hapus aktivitas (Update Baru)
+  static async deleteActivity(req, res) {
+    try {
+      const { id } = req.params;
+      const result = await ActivityService.deleteActivity(id);
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ error: error.message });
+    }
+  }
+
   // ==========================================
   // 3. LAINNYA
   // ==========================================
 
+  // Leaderboard disesuaikan dengan Model terbaru (hanya butuh category)
   static async getLeaderboard(req, res) {
     try {
-      const { challengeId, category } = req.params;
-      const result = await ActivityService.getLeaderboard(
-        challengeId,
-        category,
-      );
+      const { category } = req.query; // Biasanya dikirim via query ?category=run_40k
+      const result = await ActivityService.getLeaderboard(category);
       res.json(result);
     } catch (error) {
       res.status(500).json({ error: error.message });
